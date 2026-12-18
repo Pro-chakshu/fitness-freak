@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fitness Freak</title>
+<style>
+body{font-family:Arial;background:#101827;color:white;margin:0;padding:8px 34px}
+main{max-width:none;margin:0}h1{color:#7cf0c4;font-size:40px;margin:0 0 24px}
+.box{background:#1b2940;padding:20px;margin:16px 0;border-radius:16px}
+label{display:block;margin-top:10px}input,select{width:100%;box-sizing:border-box;padding:10px;margin-top:5px;background:#101827;color:white;border:1px solid #60718c;border-radius:6px}
+button{padding:9px 13px;margin:8px 4px 0 0;background:#7cf0c4;border:0;border-radius:6px;font-weight:bold}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{flex:1;min-width:130px;background:#263954;padding:12px;border-radius:8px}
+.num{font-size:25px;color:#7cf0c4;font-weight:bold}.bar{height:14px;background:#354762;border-radius:10px;overflow:hidden}.fill{height:14px;background:#7cf0c4;width:0%}
+.entry{border-top:1px solid #354762;padding:12px 0}.muted{color:#aabbd1;font-size:13px}.alert{background:#493c2a;padding:10px;margin-top:8px;border-radius:6px}
+.chartbar{height:12px;background:#8aa8ff;border-radius:8px;margin:5px 0 12px}
+@media(max-width:550px){body{padding:10px 14px}h1{font-size:34px;margin-bottom:20px}.stats{display:block}.stat{margin-bottom:8px}}
+</style>
+</head>
+<body><main>
+<h1>Fitness Freak</h1><p class="muted">Move a little. Win a lottt.</p>
+<div class="box"><h2>Your Dashboard</h2><div class="stats">
+<div class="stat">Active minutes (7 days)<div class="num" id="total">0</div></div>
+<div class="stat">Active days<div class="num" id="days">0</div></div>
+<div class="stat">Weekly goal<div class="num" id="goalShow">300</div></div></div>
+<p>Goal progress: <span id="percent">0%</span></p><div class="bar"><div class="fill" id="fill"></div></div>
+<label>Weekly goal in minutes</label><input id="goalInput" type="number" min="1" value="300"><button onclick="setGoal()">Save goal</button><div id="alerts"></div></div>
+<div class="box"><h2 id="heading">Add an activity</h2><form id="activityForm">
+<label>Date</label><input type="date" id="date" required>
+<label>Activity</label><select id="activity" required><option value="">Choose activity</option><option>Walking</option><option>Running</option><option>Cycling</option><option>Sports</option><option>Dance</option><option>Yoga</option><option>Workout</option><option>Swimming</option><option>Other</option></select>
+<label>Active minutes</label><input type="number" id="minutes" min="1" max="1440" required>
+<label>Energy after (1–5)</label><select id="energy" required><option value="">Choose rating</option><option value="1">1 - Low</option><option value="2">2</option><option value="3">3 - Okay</option><option value="4">4</option><option value="5">5 - Energised</option></select>
+<button type="submit" id="save">Add activity</button><button type="button" id="cancel" onclick="cancelEdit()" style="display:none">Cancel</button>
+</form></div>
+<div class="box"><h2>Minutes by activity</h2><div id="chart" class="muted">Add activities to see your chart.</div></div>
+<div class="box"><h2>Saved history</h2><label>Search</label><input id="search" oninput="showHistory()" placeholder="Search activity">
+<label>Filter category</label><select id="category" onchange="showHistory()"><option value="">All</option><option>Walking</option><option>Running</option><option>Cycling</option><option>Sports</option><option>Dance</option><option>Yoga</option><option>Workout</option><option>Swimming</option><option>Other</option></select>
+<label>Filter date</label><input type="date" id="dateFilter" onchange="showHistory()"><div id="history"></div></div>
+<p class="muted">Saved in this browser. No account required.</p>
+</main>
+<script>
+var activities = [];
+var goal = 300;
+var editing = -1;
+
+function todayText(){
+ var d=new Date(), m=d.getMonth()+1, day=d.getDate();
+ if(m<10){m="0"+m;} if(day<10){day="0"+day;}
+ return d.getFullYear()+"-"+m+"-"+day;
+}
+function loadData(){
+ var a=localStorage.getItem("fitstreakEntries");
+ var g=localStorage.getItem("fitstreakGoal");
+ if(a!=null){activities=JSON.parse(a);}
+ if(g!=null){goal=Number(g);}
+ document.getElementById("date").value=todayText();
+ document.getElementById("goalInput").value=goal;
+ updateDashboard();
+}
+function saveData(){
+ localStorage.setItem("fitstreakEntries",JSON.stringify(activities));
+ localStorage.setItem("fitstreakGoal",goal);
+}
+function setGoal(){
+ var n=Number(document.getElementById("goalInput").value);
+ if(n<1||n!=Math.floor(n)){alert("Enter a positive whole-number goal.");return;}
+ goal=n;saveData();updateDashboard();
+}
+document.getElementById("activityForm").onsubmit=function(event){
+ event.preventDefault();
+ var date=document.getElementById("date").value;
+ var name=document.getElementById("activity").value;
+ var mins=Number(document.getElementById("minutes").value);
+ var energy=Number(document.getElementById("energy").value);
+ if(date==""||name==""||mins<1||mins>1440||mins!=Math.floor(mins)||energy<1||energy>5){alert("Please enter valid details.");return;}
+ if(date>todayText()){alert("Future dates are not allowed.");return;}
+ var item={date:date,name:name,minutes:mins,energy:energy};
+ if(editing==-1){activities.push(item);}else{activities[editing]=item;editing=-1;}
+ saveData();document.getElementById("activityForm").reset();
+ document.getElementById("date").value=todayText();
+ document.getElementById("heading").innerHTML="Add an activity";
+ document.getElementById("save").innerHTML="Add activity";
+ document.getElementById("cancel").style.display="none";
+ updateDashboard();
+};
+function cancelEdit(){
+ editing=-1;document.getElementById("activityForm").reset();
+ document.getElementById("date").value=todayText();
+ document.getElementById("heading").innerHTML="Add an activity";
+ document.getElementById("save").innerHTML="Add activity";
+ document.getElementById("cancel").style.display="none";
+}
+function inLastSevenDays(text){
+ var d=new Date(text+"T00:00:00"), now=new Date();
+ now.setHours(0,0,0,0);
+ var start=new Date(now);start.setDate(now.getDate()-6);
+ return d>=start&&d<=now;
+}
+function updateDashboard(){
+ var total=0, dates=[], totals={}, i;
+ for(i=0;i<activities.length;i++){
+  if(inLastSevenDays(activities[i].date)){
+   total=total+activities[i].minutes;
+   if(dates.indexOf(activities[i].date)==-1){dates.push(activities[i].date);}
+   var n=activities[i].name;
+   if(totals[n]==undefined){totals[n]=0;}
+   totals[n]=totals[n]+activities[i].minutes;
+  }
+ }
+ document.getElementById("total").innerHTML=total;
+ document.getElementById("days").innerHTML=dates.length;
+ document.getElementById("goalShow").innerHTML=goal;
+ var percent=Math.round(total/goal*100);if(percent>100){percent=100;}
+ document.getElementById("percent").innerHTML=percent+"%";
+ document.getElementById("fill").style.width=percent+"%";
+ drawChart(totals);showAlerts(total);showHistory();
+}
+function showAlerts(total){
+ var message="",missing=0;
+ for(var day=0;day<3;day++){
+  var d=new Date();d.setDate(d.getDate()-day);
+  var m=d.getMonth()+1, n=d.getDate();
+  if(m<10){m="0"+m;}if(n<10){n="0"+n;}
+  var text=d.getFullYear()+"-"+m+"-"+n, found=false;
+  for(var i=0;i<activities.length;i++){if(activities[i].date==text){found=true;}}
+  if(!found){missing++;}
+ }
+ if(missing==3){message+='<div class="alert">No activity logged for 3 days. Time to move!</div>';}
+ if(total<goal){message+='<div class="alert">You are '+(goal-total)+' minutes short of this week’s goal.</div>';}
+ else{message+='<div class="alert">Weekly goal reached. Great work!</div>';}
+ document.getElementById("alerts").innerHTML=message;
+}
+function drawChart(totals){
+ var output="",largest=1,n;
+ for(n in totals){if(totals[n]>largest){largest=totals[n];}}
+ for(n in totals){
+  var width=totals[n]/largest*100;
+  output+='<div>'+n+' - '+totals[n]+' minutes</div><div class="chartbar" style="width:'+width+'%"></div>';
+ }
+ if(output==""){output="Add activities to see your chart.";}
+ document.getElementById("chart").innerHTML=output;
+}
+function showHistory(){
+ var output="",search=document.getElementById("search").value.toLowerCase();
+ var category=document.getElementById("category").value;
+ var date=document.getElementById("dateFilter").value;
+ for(var i=activities.length-1;i>=0;i--){
+  var a=activities[i];
+  if(a.name.toLowerCase().indexOf(search)!=-1&&(category==""||a.name==category)&&(date==""||a.date==date)){
+   output+='<div class="entry"><b>'+a.name+'</b><br>'+a.date+' | '+a.minutes+' minutes | Energy '+a.energy+'/5<br>'+
+   '<button onclick="editEntry('+i+')">Edit</button><button onclick="deleteEntry('+i+')">Delete</button></div>';
+  }
+ }
+ if(output==""){output='<p class="muted">No matching activities.</p>';}
+ document.getElementById("history").innerHTML=output;
+}
+function editEntry(i){
+ editing=i;var a=activities[i];
+ document.getElementById("date").value=a.date;
+ document.getElementById("activity").value=a.name;
+ document.getElementById("minutes").value=a.minutes;
+ document.getElementById("energy").value=a.energy;
+ document.getElementById("heading").innerHTML="Edit activity";
+ document.getElementById("save").innerHTML="Update activity";
+ document.getElementById("cancel").style.display="inline";
+ window.scrollTo(0,0);
+}
+function deleteEntry(i){
+ if(confirm("Delete this activity?")){activities.splice(i,1);saveData();updateDashboard();}
+}
+loadData();
+</script></body></html>
